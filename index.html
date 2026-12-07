@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF 朗读阅读器</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app" class="theme-light">
+
+  <!-- 顶部工具栏 -->
+  <header class="toolbar">
+    <button class="btn btn-primary" id="btnOpen" title="打开本地 PDF（也可直接拖入窗口）">
+      <svg viewBox="0 0 24 24" width="16" height="16"><path d="M4 4h7l2 2h7v14H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <span>打开 PDF</span>
+    </button>
+    <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
+
+    <div class="doc-title" id="docTitle" title="">未打开文件</div>
+
+    <div class="group pager">
+      <button class="btn icon" id="btnPrevPage" title="上一页（←）">‹</button>
+      <input type="number" id="pageInput" min="1" value="1" title="跳转页码">
+      <span class="muted">/ <span id="pageCount">–</span></span>
+      <button class="btn icon" id="btnNextPage" title="下一页（→）">›</button>
+    </div>
+
+    <div class="group zoombar">
+      <button class="btn icon" id="btnZoomOut" title="缩小（Ctrl -）">−</button>
+      <button class="btn ghost" id="btnZoomReset" title="恢复 100%（Ctrl 0）"><span id="zoomLabel">100%</span></button>
+      <button class="btn icon" id="btnZoomIn" title="放大（Ctrl +）">+</button>
+      <button class="btn ghost" id="btnFitWidth" title="适应宽度">适应宽度</button>
+      <button class="btn ghost" id="btnFitPage" title="适应整页">适应页面</button>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="tail">
+      <button class="btn ghost" id="btnTheme" title="切换深浅色">深色</button>
+      <button class="btn ghost" id="btnTogglePanel" title="显示/隐藏设置面板">设置</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- 左侧设置面板：2 个 TAB -->
+    <aside class="panel" id="panel">
+      <div class="tabs" role="tablist">
+        <button class="tab active" role="tab" data-tab="basic" aria-selected="true">基本设置</button>
+        <button class="tab" role="tab" data-tab="area" aria-selected="false">阅读区域</button>
+      </div>
+
+      <!-- TAB 1：基本设置 -->
+      <div class="tab-body" id="tab-basic">
+        <section class="card">
+          <h3>语音</h3>
+          <label class="row">
+            <span class="lbl">朗读语音</span>
+            <select id="voiceSelect"></select>
+          </label>
+          <div class="hint" id="voiceHint">语音列表由浏览器提供</div>
+
+          <label class="row">
+            <span class="lbl">语速</span>
+            <input type="range" data-key="rate" min="0.5" max="2.5" step="0.05">
+            <output data-out="rate"></output>
+          </label>
+          <label class="row">
+            <span class="lbl">音调</span>
+            <input type="range" data-key="pitch" min="0.5" max="1.6" step="0.05">
+            <output data-out="pitch"></output>
+          </label>
+          <label class="row">
+            <span class="lbl">音量</span>
+            <input type="range" data-key="volume" min="0" max="1" step="0.05">
+            <output data-out="volume"></output>
+          </label>
+        </section>
+
+        <section class="card">
+          <h3>朗读控制</h3>
+          <label class="row check"><input type="checkbox" data-key="autoRead"><span>打开文件后自动开始朗读</span></label>
+          <label class="row check"><input type="checkbox" data-key="autoPageTurn"><span>读完本页自动翻页</span></label>
+          <label class="row">
+            <span class="lbl">翻页停顿</span>
+            <input type="range" data-key="pageTurnDelay" min="0" max="3000" step="100">
+            <output data-out="pageTurnDelay"></output>
+          </label>
+          <label class="row">
+            <span class="lbl">句间停顿</span>
+            <input type="range" data-key="sentenceGap" min="0" max="1500" step="50">
+            <output data-out="sentenceGap"></output>
+          </label>
+          <label class="row check"><input type="checkbox" data-key="loop"><span>读完全文后从头循环</span></label>
+        </section>
+
+        <section class="card">
+          <h3>字幕</h3>
+          <label class="row check"><input type="checkbox" data-key="subtitle"><span>显示朗读字幕（当前句 + 逐词高亮）</span></label>
+          <label class="row">
+            <span class="lbl">字幕位置</span>
+            <select data-key="subtitlePos">
+              <option value="bottom">阅读区底部</option>
+              <option value="top">阅读区顶部</option>
+            </select>
+          </label>
+          <label class="row">
+            <span class="lbl">字幕字号</span>
+            <input type="range" data-key="subtitleSize" min="12" max="34" step="1">
+            <output data-out="subtitleSize"></output>
+          </label>
+          <label class="row">
+            <span class="lbl">底色浓度</span>
+            <input type="range" data-key="subtitleBg" min="0" max="1" step="0.05">
+            <output data-out="subtitleBg"></output>
+          </label>
+          <label class="row check"><input type="checkbox" data-key="subtitleTranslate"><span>英文内容附加中文翻译字幕</span></label>
+          <div class="hint" id="translateHint">使用浏览器内置 Translator API 本地翻译，首次会下载语言包</div>
+        </section>
+
+        <section class="card">
+          <h3>界面</h3>
+          <label class="row">
+            <span class="lbl">主题</span>
+            <select data-key="theme">
+              <option value="light">浅色</option>
+              <option value="dark">深色</option>
+            </select>
+          </label>
+          <label class="row check"><input type="checkbox" data-key="rememberPos"><span>记住阅读位置（按文件名）</span></label>
+          <button class="btn ghost block" id="btnResetSettings">恢复默认设置</button>
+        </section>
+
+        <section class="card">
+          <h3>快捷键</h3>
+          <ul class="keys">
+            <li><kbd>空格</kbd> 播放 / 暂停</li>
+            <li><kbd>←</kbd> <kbd>→</kbd> 上一页 / 下一页</li>
+            <li><kbd>[</kbd> <kbd>]</kbd> 上一句 / 下一句</li>
+            <li><kbd>Ctrl</kbd>+<kbd>滚轮</kbd> 缩放页面</li>
+            <li><kbd>Esc</kbd> 停止朗读</li>
+          </ul>
+        </section>
+      </div>
+
+      <!-- TAB 2：阅读区域 -->
+      <div class="tab-body" id="tab-area" hidden>
+        <section class="card">
+          <h3>页面尺寸</h3>
+          <label class="row">
+            <span class="lbl">缺省页宽</span>
+            <input type="range" data-key="pageWidth" min="360" max="1800" step="10">
+            <output data-out="pageWidth"></output>
+          </label>
+          <label class="row">
+            <span class="lbl">精确值</span>
+            <input type="number" data-key="pageWidth" min="200" max="4000" step="10" class="num">
+            <span class="unit">px</span>
+          </label>
+          <div class="hint">「缺省页宽」= 缩放 100% 时页面的显示宽度</div>
+
+          <div class="row">
+            <span class="lbl">缩放</span>
+            <div class="seg">
+              <button class="btn icon" id="btnZoomOut2" title="缩小">−</button>
+              <button class="btn ghost" id="btnZoomReset2" title="恢复 100%"><span id="zoomLabel2">100%</span></button>
+              <button class="btn icon" id="btnZoomIn2" title="放大">+</button>
+            </div>
+          </div>
+
+          <label class="row">
+            <span class="lbl">缩放模式</span>
+            <select data-key="fitMode">
+              <option value="pageWidth">按缺省页宽</option>
+              <option value="fitWidth">适应窗口宽度</option>
+              <option value="fitPage">适应整页</option>
+            </select>
+          </label>
+          <div class="hint" id="sizeHint">当前页面显示宽度：–</div>
+        </section>
+
+        <section class="card">
+          <h3>版面</h3>
+          <label class="row">
+            <span class="lbl">布局</span>
+            <select data-key="layout">
+              <option value="single">单页翻页</option>
+              <option value="continuous">连续滚动</option>
+            </select>
+          </label>
+          <label class="row">
+            <span class="lbl">左右边距</span>
+            <input type="range" data-key="pageMargin" min="0" max="80" step="4">
+            <output data-out="pageMargin"></output>
+          </label>
+          <label class="row">
+            <span class="lbl">页间距</span>
+            <input type="range" data-key="pageGap" min="0" max="60" step="4">
+            <output data-out="pageGap"></output>
+          </label>
+        </section>
+
+        <section class="card">
+          <h3>朗读区域指示</h3>
+          <label class="row">
+            <span class="lbl">高亮颜色</span>
+            <input type="color" data-key="highlightColor">
+            <output data-out="highlightColor"></output>
+          </label>
+          <label class="row check"><input type="checkbox" data-key="highlightAll"><span>标出本页全部可朗读句子</span></label>
+          <label class="row check"><input type="checkbox" data-key="autoScroll"><span>朗读时自动滚动到当前句</span></label>
+          <label class="row check"><input type="checkbox" data-key="skipHeaderFooter"><span>跳过页眉页脚与页码</span></label>
+          <label class="row">
+            <span class="lbl">跳过范围</span>
+            <input type="range" data-key="skipRatio" min="0" max="0.25" step="0.01">
+            <output data-out="skipRatio"></output>
+          </label>
+          <div class="hint">修改「跳过页眉页脚」后会重新提取本页文本</div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- 阅读区 -->
+    <div class="reader-wrap" id="readerWrap">
+      <main class="reader" id="reader">
+        <div class="empty" id="empty">
+          <div class="empty-inner">
+            <svg viewBox="0 0 64 64" width="56" height="56"><path d="M14 6h24l12 12v40H14z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M38 6v12h12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M22 30h20M22 38h20M22 46h12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+            <p class="t1">把 PDF 拖到这里，或点击「打开 PDF」</p>
+            <p class="t2">打开后按 <kbd>空格</kbd> 开始自动朗读 · 文字区域会随语音高亮 · 读完自动翻页</p>
+          </div>
+        </div>
+        <div class="pages" id="pages"></div>
+      </main>
+
+      <!-- 字幕条：当前朗读句 + 逐词高亮；英文内容可显示中文翻译 -->
+      <div class="subtitle" id="subtitle" hidden>
+        <div class="sub-line" id="subLine"><span class="sub-done" id="subDone"></span><span class="sub-cur" id="subCur"></span><span class="sub-todo" id="subTodo"></span></div>
+        <div class="sub-trans" id="subTrans" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部播放条 -->
+  <footer class="player">
+    <div class="pbtns">
+      <button class="btn icon" id="btnPrevSent" title="上一句（[）">⏮</button>
+      <button class="btn play" id="btnPlay" title="播放 / 暂停（空格）">
+        <svg id="icoPlay" viewBox="0 0 24 24" width="20" height="20"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>
+        <svg id="icoPause" viewBox="0 0 24 24" width="20" height="20" hidden><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/></svg>
+      </button>
+      <button class="btn icon" id="btnStop" title="停止（Esc）">⏹</button>
+      <button class="btn icon" id="btnNextSent" title="下一句（]）">⏭</button>
+    </div>
+    <div class="now">
+      <div class="now-text" id="nowText">未开始朗读</div>
+      <div class="bar"><i id="barFill"></i></div>
+    </div>
+    <div class="stat" id="stat">–</div>
+  </footer>
+
+  <div class="drop-mask" id="dropMask" hidden><div>松开以打开 PDF</div></div>
+  <div class="toast" id="toast" hidden></div>
+</div>
+
+<script src="vendor/pdfjs/pdf.min.js"></script>
+<script src="vendor/pdfjs/pdf-worker-blob.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/text-model.js"></script>
+<script src="js/speech.js"></script>
+<script src="js/pdf-view.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
