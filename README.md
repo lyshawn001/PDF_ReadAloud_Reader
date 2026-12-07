@@ -48,6 +48,42 @@ python -m http.server 8765 --bind 127.0.0.1
 | Ctrl + 0 | 恢复 100% |
 | Esc | 停止朗读 |
 
+### 项目结构
+
+```
+PDF阅读器/
+├── index.html          页面骨架：工具栏、双 TAB 设置面板、阅读区、字幕条、播放条
+├── css/style.css       主题变量、布局、三层高亮、字幕与响应式样式
+├── js/
+│   ├── settings.js     设置中心：默认值、localStorage 持久化、变更广播
+│   ├── text-model.js   文本模型：textContent → 栏检测 → 段落 → 句子，并保留字符偏移到页面矩形的映射
+│   ├── speech.js       语音引擎：逐句合成、语音时钟、暂停/继续
+│   ├── pdf-view.js     单页视图：canvas 渲染、高亮覆盖层、可选文字层
+│   └── app.js          主控制器：渲染调度、朗读与翻页、字幕、设置绑定、尺寸自适应重排
+├── vendor/pdfjs/       本地化的 PDF.js 3.11.174（含 cmaps、standard_fonts、Worker blob）
+└── 启动.bat            Windows 一键启动本地 HTTP 服务
+```
+
+项目为纯静态应用：**无构建步骤、无后端、无外部 CDN 依赖**，所有文件均可离线使用。PDF 只在浏览器本地读取，不会上传。
+
+### 工作原理
+
+1. **渲染**：PDF.js 把当前页画到 canvas，上面叠加透明文字层用于鼠标选中复制。
+2. **文本提取**：从 `textContent` 还原物理行，按横向间隙切成片段并检测栏间距；区内先左栏后右栏，跨栏标题与表格独立成区，再合并段落、切成句子，同时记录每个字符对应的页面矩形。
+3. **朗读**：一句一个 `SpeechSynthesisUtterance`（规避 Chrome 长句断流）；`boundary` 事件配合耗时插值实现词级进度。
+4. **高亮**：三层覆盖层——本页全部句子（浅）、当前句（深）、当前词（实心）；字幕条同步显示当前句与逐词进度。
+5. **翻页与自适应**：读完本页末句后按设定停顿翻页；面板显隐或窗口缩放改变阅读区尺寸时，自动按「适应宽度 / 适应页面」重排。
+
+### 浏览器兼容
+
+推荐新版 Chrome / Edge。朗读依赖 Web Speech API，可用语音由浏览器和操作系统决定；英文翻译字幕还需浏览器支持内置 `Translator` API（首次使用可能下载语言包），不支持时自动降级为仅显示原文字幕。
+
+### 已知限制
+
+- 页眉页脚通过「边带位置 + 字号」启发式判定，并非跨页重复检测；页眉字号与正文相同时可能漏判，可在「阅读区域 → 跳过范围」调大比例。
+- 真正的双列表格会被当作两栏，按列朗读；暂不支持表格结构识别。
+- 极端排版（如只有两行正文的双栏页）可能无法检出栏间距。
+
 ### 注意事项
 
 - 朗读依赖浏览器的 Web Speech API 和系统可用语音。可用语音及其语言取决于浏览器和操作系统。
@@ -101,6 +137,42 @@ Then visit <http://127.0.0.1:8765/index.html>. Serving the app over local HTTP i
 | Ctrl + + / Ctrl + - | Zoom in / out |
 | Ctrl + 0 | Reset zoom to 100% |
 | Esc | Stop reading |
+
+### Project structure
+
+```
+PDF阅读器/
+├── index.html          Page shell: toolbar, two-tab settings panel, reading area, subtitle bar, player
+├── css/style.css       Theme variables, layout, three highlight layers, subtitles, responsive styles
+├── js/
+│   ├── settings.js     Settings center: defaults, localStorage persistence, change notifications
+│   ├── text-model.js   Text model: textContent → column detection → paragraphs → sentences, with character-to-rectangle mapping
+│   ├── speech.js       Speech engine: sentence-by-sentence synthesis, speech clock, pause/resume
+│   ├── pdf-view.js     Page view: canvas rendering, highlight overlay, optional text layer
+│   └── app.js          Main controller: render scheduling, reading and page turning, subtitles, settings, reflow
+├── vendor/pdfjs/       Bundled PDF.js 3.11.174 (cmaps, standard fonts, worker blob)
+└── 启动.bat            One-click launch of a local HTTP server on Windows
+```
+
+This is a purely static application: **no build step, no backend, no external CDN**. Everything works offline, and PDF files are read locally in the browser without being uploaded.
+
+### How it works
+
+1. **Rendering**: PDF.js draws the current page to a canvas, with a transparent text layer on top for text selection.
+2. **Text extraction**: `textContent` is reconstructed into physical lines, split into runs by horizontal gaps, and scanned for column gutters. Within a zone, the left column is read before the right; full-width headings and tables form their own zones. Lines are then merged into paragraphs and split into sentences, with page rectangles recorded for every character.
+3. **Speech**: one `SpeechSynthesisUtterance` per sentence (avoiding Chrome's long-utterance cutoff); `boundary` events plus time interpolation drive word-level progress.
+4. **Highlighting**: three overlay layers — all sentences on the page (faint), current sentence (strong), current word (solid). The subtitle bar shows the current sentence and the same word-level progress.
+5. **Page turning and reflow**: after the last sentence of a page, reading advances after the configured pause. When the panel is shown/hidden or the window is resized, the layout automatically reflows in fit-to-width / fit-to-page mode.
+
+### Browser support
+
+Recent Chrome or Edge is recommended. Read-aloud relies on the Web Speech API, so available voices depend on the browser and OS. English caption translation additionally requires the built-in `Translator` API (a language pack may be downloaded on first use); without it, the app falls back to original-language captions.
+
+### Known limitations
+
+- Headers and footers are detected heuristically by position and font size, not by cross-page repetition. A header with the same size as body text may be missed; increase **Reading area → Skip range** in that case.
+- A genuine two-column table is treated as two text columns and read column by column; table structure recognition is not implemented.
+- Extreme layouts (e.g. a two-column page with only two lines of body text) may not be detected as columns.
 
 ### Notes
 
